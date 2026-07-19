@@ -1,6 +1,8 @@
 import java.util.Map;
 import java.util.HashMap;
 
+import java.util.concurrent.locks.ReentrantLock;
+
 class Node {
 
 	int key;
@@ -26,6 +28,8 @@ class LRUCache {
 	private final Node head;
 	private final Node tail;
 
+	private final ReentrantLock lock = new ReentrantLock();
+
 	public LRUCache(int capacity) {
 		this.capacity = capacity;
 		this.cache = new HashMap<>();
@@ -38,30 +42,43 @@ class LRUCache {
 	}
 
 	public int get(int key) {
-		Node node = cache.get(key);
-		if(node == null) {
-			return -1;
+
+		lock.lock();
+		try {
+			Node node = cache.get(key);
+			if(node == null) {
+				return -1;
+			}
+			moveToHead(node);
+			return node.value;
+		}finally {
+			lock.unlock();
 		}
-		moveToHead(node);
-		return node.value;
+		
 	}
 	
 	public void put(int key, int value) {
-		Node node = cache.get(key);
-		if(node != null) {
+		lock.lock();
 
-			node.value = value;
-			moveToHead(node);
-			return;
-		}
-		Node newNode = new Node(key, value);
+		try {
+			Node node = cache.get(key);
+			if(node != null) {
 
-		cache.put(key, newNode);
-		addToHead(newNode);
+				node.value = value;
+				moveToHead(node);
+				return;
+			}
+			Node newNode = new Node(key, value);
 
-		if(cache.size() > capacity) {
-			Node lruNode = removeTail();
-			cache.remove(lruNode.key);
+			cache.put(key, newNode);
+			addToHead(newNode);
+
+			if(cache.size() > capacity) {
+				Node lruNode = removeTail();
+				cache.remove(lruNode.key);
+			}
+		}finally {
+			lock.unlock();
 		}
 
 	}
