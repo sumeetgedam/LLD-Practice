@@ -26,16 +26,16 @@ class User {
 
 class Split {
 	
-	private final User user;
+	private final String userId;
 	private final double amount;
 
-	public Split(User user, double amount) {
-		this.user = user;
+	public Split(String userId, double amount) {
+		this.userId = userId;
 		this.amount = amount;
 	}
 
-	public User getUser() {
-		return user;
+	public String getUserId() {
+		return userId;
 	}
 
 	public double getAmount() {
@@ -62,20 +62,20 @@ class Expense {
 interface SplitStrategy {
 	List<Split> calculate(
 		double amount,
-		List<User> participants
+		List<String> participants
 	);
 }
 
 class EqualSplitStrategy implements SplitStrategy {
 
 	@Override
-	public List<Split> calculate(double amount, List<User> participants) {
+	public List<Split> calculate(double amount, List<String> participants) {
 
 		double share = amount / participants.size();
 
 		List<Split> splits = new ArrayList<>();
-		for(User user : participants) {
-			splits.add(new Split(user, share));
+		for(String userId : participants) {
+			splits.add(new Split(userId, share));
 		}
 
 		return splits;
@@ -84,17 +84,50 @@ class EqualSplitStrategy implements SplitStrategy {
 
 class BalanceSheet {
 
-	private final Map<User, Map<User, Double>> balances = new HashMap<>();
+	// borrower --> lender : amount
+	private final Map<String, Map<String, Double>> balances = new HashMap<>();
 
-	public void updateBalance(User lender, User borrower, double amount) {
+	public void addDebt(
+			String borrowerId, 
+			String lenderId, 
+			double amount) {
 
 		balances
-			.computeIfAbsent(lender, k -> new HashMap<>())
-			.merge(borrower, amount, Double::sum);
+			.computeIfAbsent(borrowerId, k -> new HashMap<>())
+			.merge(lenderId, amount, Double::sum);
 	}
 
-	public Map<User, Map<User, Double>> getBalances() {
-		return balances;
+	public void settleDebt(String borrowerId, String lenderId, double amount) {
+
+		Map<String, Double> lenderMap = balances.get(borrowerId);
+
+		if(lenderMap == null) {
+			return; // for now only forcusing on settling existing Debt, not covering an exess payment
+		}
+
+		double existingDebt = lenderMap.getOrDefault(lenderId, 0.0);
+
+		double remaining = existingDebt - amount;
+		if(remaining <= 0) {
+			lenderMap.remove(lenderId);
+		} else {
+			lenderMap.put(lenderId, remaining);
+		}
+
+		if(lenderMap.isEmpty()) {
+			balances.remove(borrowerId);
+		}
+	}
+
+	public void showBalances() {
+
+		for(String borrower : balances.keySet()) {
+
+			for(Map.Entry<String, Double> entry : balances.get(borrower).entrySet()) {
+
+				System.out.println(borrower + " owes " + entry.getKey() + " : " + entry.getValue());
+			}
+		}
 	}
 }
 
@@ -107,9 +140,9 @@ class ExpenseManager {
 	}
 
 	public void addExpense(
-		User paidBy,
+		String paidBy,
 		double amount,
-		List<User> participants,
+		List<String> participants,
 		SplitStrategy strategy
 		){
 
@@ -118,19 +151,27 @@ class ExpenseManager {
 								participants);
 
 		for(Split split : splits) {
-			if(split.getUser().equals(paidBy)) {
+			if(split.getUserId().equals(paidBy)) {
 				continue;
 			}
-			balanceSheet.updateBalance(
+			balanceSheet.addDebt(
+							split.getUserId(),
 							paidBy,
-							split.getUser(),
 							split.getAmount()
 						);
 		}
 	}
 
-	public Map<User, Map<User, Double>> getBalanceSheet(){
-		return balanceSheet.getBalances();
+	public void settleBalance(
+		String borrowerId,
+		String lenderId,
+		double amount) {
+
+		balanceSheet.settleDebt(borrowerId, lenderId, amount);
+	}
+
+	public void getBalanceSheet(){
+		balanceSheet.showBalances();
 	}
 }
 
@@ -138,24 +179,17 @@ public class Main {
 
 	public static void main(String[] args) throws InterruptedException {
 		
-		User A = new User("1", "A");
-		User B = new User("2", "B");
-		User C = new User("3", "C");
+		
 
 		ExpenseManager manager = new ExpenseManager(new BalanceSheet());
 
-		manager.addExpense(A, 700, List.of(A, B, C), new EqualSplitStrategy());
+		manager.addExpense("A", 900, List.of("A", "B", "C"), new EqualSplitStrategy());
 
-		manager.addExpense(B, 200, List.of(A), new EqualSplitStrategy());
+		manager.getBalanceSheet();
 
-		for(Map.Entry<User, Map<User, Double>> balances : manager.getBalanceSheet().entrySet()) {
-			User lender = balances.getKey();
-			Map<User, Double> borrower = balances.getValue();
-			for(User user : borrower.keySet()){
-				System.out.println(lender.getUserName() + " -> " + user.getUserName() + " : " + borrower.get(user));
-			}
+		manager.settleBalance("B", "A", 200);
 
-		}
+		manager.getBalanceSheet();
 
 
 
