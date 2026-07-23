@@ -95,7 +95,14 @@ class TokenBucketStrategy implements RateLimitingStrategy {
 
 	@Override
 	public boolean allow(RequestContext request) {
-		TokenBucket bucket = buckets.computeIfAbsent(request.getIdentifier(), id -> new TokenBucket(plan.getBucketSize(), request.getTimeStampMillis()));
+		TokenBucket bucket = buckets
+								.computeIfAbsent(
+									request.getIdentifier(), 
+									id -> new TokenBucket(
+										plan.getBucketSize(), 
+										request.getTimeStampMillis()
+									)
+								);
 
 		return bucket.tryConsume(request.getTimeStampMillis(), plan);
 	}
