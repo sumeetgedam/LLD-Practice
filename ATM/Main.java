@@ -24,15 +24,15 @@ enum ATMState {
 
 class User {
 
-	private final int userId;
+	private final String userId;
 	private final String userName;
 
-	public User(int userId, String userName) {
+	public User(String userId, String userName) {
 		this.userId = userId;
 		this.userName = userName;
 	}
 
-	public int getUserId() {
+	public String getUserId() {
 		return userId;
 	}
 
@@ -46,13 +46,14 @@ class User {
 class Transaction {
 
 	private final String transactionId;
-	private final int amount;
+	private final double amount;
 	private final TransactionType type;
-	private LocalDateTime timestamp;
+	private final LocalDateTime timestamp;
+
 	private TransactionStatus status;
 
-	public Transaction(String transactionId, int amount, TransactionType type) {
-		this.transactionId = transactionId;
+	public Transaction(double amount, TransactionType type) {
+		this.transactionId = UUID.randomUUID().toString();
 		this.amount = amount;
 		this.type = type;
 		this.timestamp = LocalDateTime.now();
@@ -61,18 +62,6 @@ class Transaction {
 
 	public String getTransactionId() {
 		return transactionId;
-	}
-
-	public int getAmount() {
-		return amount;
-	}
-
-	public TransactionType getTransactionType() {
-		return type;
-	}
-
-	public LocalDateTime getTimeStamp() {
-		return timestamp;
 	}
 
 	public TransactionStatus getTransactionStatus() {
@@ -88,68 +77,62 @@ class Transaction {
 
 class Card {
 
-	private final int cardNumber;
+	private final String cardNumber;
 	private final String pin;
-	private final int accountId;
-	private final int bankId;
+	private final String accountId;
+	private final String bankId;
 
-	public Card(int cardNumber, String pin, int accountId, int bankId) {
+	public Card(String cardNumber, String pin, String accountId, String bankId) {
 		this.cardNumber = cardNumber;
 		this.pin = pin;
 		this.accountId = accountId;
 		this.bankId = bankId;
 	}	
 
-	public int getCardNumber() {
+	public String getCardNumber() {
 		return cardNumber;
 	}
 
-	public String getPin() {
-		return pin;
-	}
-
-	public int getAccountId() {
+	public String getAccountId() {
 		return accountId;
 	}
 
-	public int getBankId() {
+	public String getBankId() {
 		return bankId;
 	}
 
 	public boolean validatePin(String enteredPin) {
-		return pin.equals(enteredPin);
+		return this.pin.equals(enteredPin);
 	}
 }
 
 
 class BankAccount {
 
-	private final int accountId;
-	private int balance;
-	private User user;
+	private final String accountId;
+	private double balance;
+	private final User user;
 
-	public BankAccount(int accountId, int balance, User user) {
+	public BankAccount(String accountId, double balance, User user) {
 		this.accountId = accountId;
 		this.balance = balance;
 		this.user = user;
 	}
 
 
-	public boolean withdraw(Transaction transaction) {
-		int amount = transaction.getAmount();
-		if(amount < 0 || amount > balance) return false;
+	public boolean withdraw(double amount) {
+		if(amount <= 0 || amount > balance) return false;
 		balance -= amount;
 		return true;
 	}
 
-	public boolean deposit(Transaction transaction) {
-		int amount = transaction.getAmount();
-		if(amount < 0) return false;
+	public boolean deposit(double amount) {
+		if(amount <= 0) return false;
 		balance += amount;
 		return true;
 	}
 
-	public int getBalance() {
+	public double getBalance() {
 		return balance;
 	}
 
@@ -157,24 +140,24 @@ class BankAccount {
 		return user;
 	}
 
-	public int getAccountId() { 
+	public String getAccountId() { 
 		return accountId;
 	}
 }
 
 class Bank {
 
-	private final int bankId;
+	private final String bankId;
 	private final String bankName;
-	private Map<Integer, BankAccount> accounts;
 
-	public Bank(int bankId, String bankName) {
+	private Map<String, BankAccount> accounts = new HashMap<>();
+
+	public Bank(String bankId, String bankName) {
 		this.bankId = bankId;
 		this.bankName = bankName;
-		this.accounts = new HashMap<>();
 	}
 
-	public int getBankId(){
+	public String getBankId(){
 		return bankId;
 	}
 	
@@ -182,19 +165,20 @@ class Bank {
 		return bankName;
 	}
 
-	public Map<Integer, BankAccount> getAccounts() {
-		return accounts;
-	}
-
+	
 	public void addAccount(BankAccount bankAccount) {
 		accounts.put(bankAccount.getAccountId(), bankAccount);
+	}
+
+	public BankAccount getAccount(String accountId) {
+		return accounts.get(accountId);
 	}
 }
 
 class ATMSession {
 
-	private Card card;
-	private BankAccount bankAccount;
+	private final Card card;
+	private final BankAccount bankAccount;
 
 	private boolean authenticated;
 
@@ -207,137 +191,213 @@ class ATMSession {
 		sessionStartTime = LocalDateTime.now();
 	}
 
-	public boolean getAuthenticated() {
+	public Card getCard() {
+		return card;
+	}
+
+	public BankAccount getAccount() {
+		return bankAccount;
+	}
+
+	public boolean isAuthenticated() {
 		return authenticated;
 	}
 
-	public void setAuthenticated(boolean value) {
-		this.authenticated = value;
+	public void markAuthenticated() {
+		this.authenticated = true;
 	}
+}
+
+class CashInventory {
+
+	private double availableCash;
+
+	public CashInventory(double availableCash) {
+		this.availableCash = availableCash;
+	} 
+
+	public boolean hasCash(double amount) {
+		return availableCash >= amount;
+	}
+
+	public void deductCash(double amount) {
+		availableCash -= amount;
+	}
+
+	public void addCash(double amount) {
+		availableCash += amount;
+	}
+
+	public double getAvailableCash() {
+		return availableCash;
+	} 
 }
 
 
 class ATM {
 
-	private final Map<Integer, Bank> banks;
+	private final Map<String, Bank> banks;
+	private final CashInventory cashInventory;
+
 	private ATMSession atmSession;
 	private ATMState state;
 
-	public ATM(Map<Integer, Bank> banks) {
+	public ATM(Map<String, Bank> banks, CashInventory cashInventory) {
 		this.banks = banks;
+		this.cashInventory = cashInventory;
 		this.state = ATMState.IDLE;
+		this.atmSession = null;
 	}
 
 	public void insertCard(Card card) {
-		if(state == ATMState.OUT_OF_SERVICE) {
-			System.out.println("ATM is out of service");
+		if(state == ATMState.OUT_OF_SERVICE || state != ATMState.IDLE) {
+			System.out.println("ATM is out of service or busy !!!");
 			return;
 		}
-		this.atmSession = new ATMSession(card, banks.get(card.getBankId()).getAccounts().get(card.getAccountId()));
-		this.state = ATMState.CARD_INSERTED;
+		Bank bank = banks.get(card.getBankId());
+		if(bank == null) {
+			System.out.println("Unsupported bank");
+			return;
+		}
+
+		BankAccount account = bank.getAccount(card.getAccountId());
+		if(account == null){
+			System.out.println("Invalid account");
+			return;
+		}
+
+		atmSession = new ATMSession(card, account);
+		state = ATMState.CARD_INSERTED;
+
 		System.out.println("Card with cardNumber :" + card.getCardNumber() + " accepted");
 		System.out.println("Please enter you PIN");
 	}
-	public void authenticate(Card card, String pin) {
+
+	public void authenticate(String pin) {
 		if(state == ATMState.OUT_OF_SERVICE) {
 			System.out.println("ATM is out of service");
 			return;
 		}
 
-		if(atmSession == null){
+		if(atmSession == null || state != ATMState.CARD_INSERTED){
 			System.out.println("Insert Card first !!!");
 			return;
 		}
 
-		if(!card.validatePin(pin)){
-			System.out.println("Invalid Pin for given card, Please try again");
-			atmSession.setAuthenticated(false);
-			return;
+		Card card = atmSession.getCard();
+
+		if(card.validatePin(pin)){
+			atmSession.markAuthenticated();
+			state = ATMState.AUTHENTICATED;
+			System.out.println("Authentication Successful");
+
+		}else{
+			System.out.println("Invalid Pin !!!");
+			ejectCard();
 		}
 
-		atmSession.setAuthenticated(true);
-		this.state = ATMState.AUTHENTICATED;
-		System.out.println("Pin verified successfully!");
+		
 	}
-	public void withdraw(int amount, Card card) {
+	public void withdraw(double amount) {
+
 		
 		if(state == ATMState.OUT_OF_SERVICE) {
 			System.out.println("ATM is out of service");
 			return;
 		}
 
+
+
 		if(atmSession == null){
 			System.out.println("Insert Card first !!!");
 			return;
 		}
 
-		if(!atmSession.getAuthenticated()) {
-			System.out.println("PIN Authentication failed! cannot perform this operation");
+		if(!isAuthenticatedSession()) {
+			System.out.println("Please authenticate first !!");
 			return;
 		}
 
 		Transaction t = new Transaction(
-						UUID.randomUUID().toString(),
 						amount,
 						TransactionType.WITHDRAW
 					);
 
-		BankAccount account = banks.get(card.getBankId()).getAccounts().get(card.getAccountId());
+		BankAccount account = atmSession.getAccount();
 
-		if(account.withdraw(t)){
-			t.setTransactionStatus(TransactionStatus.SUCCESS);
-			System.out.println("withdraw completed, current balance : " + account.getBalance());
+		if(!cashInventory.hasCash(amount)) {
+			t.setTransactionStatus(TransactionStatus.FAILURE);
+			System.out.println("ATM does not have enough cash");
 			return;
 		}
 
-		t.setTransactionStatus(TransactionStatus.FAILURE);
-		System.out.println("Transaction failed, current balance : " + account.getBalance());
+		boolean withdrawn = account.withdraw(amount);
+
+		if(!withdrawn){
+			t.setTransactionStatus(TransactionStatus.FAILURE);
+			System.out.println("Insufficient Account balance");
+			return;
+		}
+
+		cashInventory.deductCash(amount);
+		t.setTransactionStatus(TransactionStatus.SUCCESS);
+
+		System.out.println("withdrawn Successful, transactionId : " + t.getTransactionId());
 
 	}
 
-	public void deposit(int amount, Card card) {
+	public void deposit(double amount) {
 
 		if(state == ATMState.OUT_OF_SERVICE) {
 			System.out.println("ATM is out of service");
 			return;
 		}
 
+		
 		if(atmSession == null){
 			System.out.println("Insert Card first !!!");
 			return;
 		}
 
-		if(!atmSession.getAuthenticated()) {
-			System.out.println("PIN Authentication failed! cannot perform this operation");
+		if(!isAuthenticatedSession()) {
+			System.out.println("Please authenticate first !!");
 			return;
 		}
 
 		Transaction t = new Transaction(
-						UUID.randomUUID().toString(),
 						amount,
 						TransactionType.DEPOSIT
 					);
 
-
-		BankAccount account = banks.get(card.getBankId()).getAccounts().get(card.getAccountId());
-		if(account.deposit(t)){
-			t.setTransactionStatus(TransactionStatus.SUCCESS);
-			System.out.println("withdraw completed, current balance : " + account.getBalance());
+		BankAccount account = atmSession.getAccount();
+		boolean deposited = account.deposit(amount);
+		if(!deposited){
+			t.setTransactionStatus(TransactionStatus.FAILURE);
+			System.out.println("Deposit FAiled, Invalid deposit amount");
 			return;
 		}
 
-		t.setTransactionStatus(TransactionStatus.FAILURE);
-		System.out.println("Transaction failed, current balance : " + account.getBalance());
+		cashInventory.addCash(amount);
+		t.setTransactionStatus(TransactionStatus.SUCCESS);
+
+		System.out.println("Deposit Successful, transactionId : " + t.getTransactionId());
 	}
 
-	public void ejectCard(Card card) {
+	public void checkBalance() {
+		if(!isAuthenticatedSession()) {
+			System.out.println("Please authenticate first !!");
+			return;
+		}
+		System.out.println("Balance : " + atmSession.getAccount().getBalance());
+	}
+	public void ejectCard() {
 
 		if(state == ATMState.OUT_OF_SERVICE) {
 			System.out.println("ATM is out of service");
 			return;
 		}
 
-		if(atmSession == null || !atmSession.getAuthenticated()){
+		if(atmSession == null || !atmSession.isAuthenticated()){
 			System.out.println("Insert Card first !!!");
 			return;
 		}
@@ -345,8 +405,14 @@ class ATM {
 
 		this.state = ATMState.IDLE;
 		atmSession = null;
-		System.out.println("Removing card " + card.getCardNumber());
+		System.out.println("Ejected card ");
 		System.out.println("Thank you for using our service");
+	}
+
+	private boolean isAuthenticatedSession() {
+		return state == ATMState.AUTHENTICATED &&
+				atmSession != null
+				&& atmSession.isAuthenticated();
 	}
 }
 
@@ -354,20 +420,46 @@ public class Main {
 
 	public static void main(String[] args) throws InterruptedException {
 		
-		User u1 = new User(1, "abc");
-		BankAccount ba1 = new BankAccount(1, 1000, u1);
-		Bank b1 = new Bank(1, "SBI");
+		User u1 = new User("u1", "Sumeet");
+		BankAccount ba1 = new BankAccount("acc1", 5000, u1);
+
+		Bank b1 = new Bank("bank1", "SBI");
 		b1.addAccount(ba1);
-		Card c1 = new Card(123, "456", ba1.getAccountId(), b1.getBankId());
 
-		ATM atm = new ATM(Map.of(b1.getBankId(), b1));
+		Map<String, Bank> banks = new HashMap<>();
+		banks.put(b1.getBankId(), b1);
+
+		CashInventory cashInventory = new CashInventory(10000);
+
+		ATM atm = new ATM(banks, cashInventory);
+
+		Card c1 = new Card("CARD1", "456", "acc1", "bank1");
+
+		atm.withdraw(1000);
+
+		System.out.println();
+
 		atm.insertCard(c1);
-		atm.authenticate(c1, "456");
-		atm.withdraw(200, c1);
-		atm.deposit(400, c1);
-		atm.ejectCard(c1);
+		atm.authenticate("456");
+		System.out.println();
 
-		atm.authenticate(c1, "102");
+		atm.checkBalance();
+		System.out.println();
+
+		atm.withdraw(1000);
+		atm.checkBalance();
+		System.out.println();
+
+		atm.deposit(100);
+		atm.checkBalance();
+		System.out.println();
+
+		atm.ejectCard();
+		System.out.println();
+		
+		atm.withdraw(1000);
+		System.out.println();
+
 
 
 	}
