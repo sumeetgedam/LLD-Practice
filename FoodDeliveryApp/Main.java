@@ -4,7 +4,6 @@ import java.util.concurrent.*;
 import java.time.LocalDateTime;
 
 enum OrderStatus {
-
 	CREATED,
 	ACCEPTED,
 	PREPARING,
@@ -12,18 +11,17 @@ enum OrderStatus {
 	PICKED_UP,
 	DELIVERED,
 	CANCELLED
-
 }
 
 enum PartnerStatus  {
 	AVAILABLE,
-	ADDIGNED,
+	ASSIGNED,
 	OFFLINE
 }
 
 class Location {
-	double longitude;
-	double latitude;
+	private final double longitude;
+	private final double latitude;
 
 	public Location(double longitude, double latitude) {
 		this.longitude = longitude;
@@ -37,13 +35,20 @@ class Location {
 	public double getLatitude() {
 		return latitude;
 	}
+
+	public double distance(Location other) {
+		double x = latitude - other.latitude;
+		double y = longitude - other.longitude;
+
+		return Math.sqrt(x * x + y * y);
+	}
 }
 
 class User {
 
-	String userId;
-	String userName;
-	Location location;
+	private final String userId;
+	private final String userName;
+	private final Location location;
 
 	public User(String userId, String userName, Location location) {
 		this.userId = userId;
@@ -66,9 +71,9 @@ class User {
 
 class MenuItem {
 
-	String menuItemId;
-	String itemName; 
-	double price;
+	private final String menuItemId;
+	private final String itemName; 
+	private final double price;
 
 	public MenuItem(String menuItemId, String itemName, double price) {
 		this.menuItemId = menuItemId;
@@ -117,30 +122,27 @@ class Menu {
 
 class Resturant {
 
-	String restuarantId;
-	Location location;
-	List<Menu> menus;
+	private final String restuarantId;
+	private final Location location;
+	
+	private final List<MenuItem> menu = new ArrayList<>();
 
 	public Resturant(String restuarantId, Location location) {
 		this.restuarantId = restuarantId;
 		this.location = location;
-		this.menus = new ArrayList<>();
 	}
 
 	public String getRestuarantId() {
 		return restuarantId;
 	}
 
-	public List<Menu> getMenu() {
-		return menus;
-	}
-
+	
 	public Location getLocation() {
 		return location;
 	}
 
-	public void addMenu(Menu menu) {
-		menus.add(menu);
+	public void addMenuItem(MenuItem menuItem) {
+		menu.add(menuItem);
 	}
 
 }
@@ -149,54 +151,58 @@ class Resturant {
 
 class DeliveryPartner { 
 
-	private final String deliveryPartnerId;
-	private boolean available;
+	private final String partnerId;
+	private PartnerStatus status;
 
-	private Location location;
+	private Location currentLocation;
 
 
-	public DeliveryPartner(String deliveryPartnerId, boolean status, Location location){
-		this.deliveryPartnerId = deliveryPartnerId;
-		this.available = status;
-		this.location = location;
+	public DeliveryPartner(String deliveryPartnerId, Location location){
+		this.partnerId = deliveryPartnerId;
+		this.status = PartnerStatus.AVAILABLE;
+		this.currentLocation = location;
 	}
 
-	public String getDeliveryPartnerId() {
-		return deliveryPartnerId;
+	public String getPartnerId() {
+		return partnerId;
 	}
 
 	public boolean isAvailable() {
-		return available;
+		return status == PartnerStatus.AVAILABLE;
 	}
 
 	public Location getLocation() {
-		return location;
+		return currentLocation;
 	}
 
 	public void setLocation(Location location) {
-		this.location = location;
+		this.currentLocation = location;
 	}
 
-	public void setAvailability(boolean available) {
-		this.available = available;
+	public void assign() {
+		status = PartnerStatus.ASSIGNED;
 	}
+
+	public void free() {
+		status = PartnerStatus.AVAILABLE;
+	}
+
 }
 
 class OrderItem {
 
-	String orderItemId;
-	String menuItemId;
-	int quantity;
+	// private final String orderItemId;
+	private final String menuItemId;
+	private final int quantity;
 
-	public OrderItem(String orderItemId, String menuItemId, int quantity) {
-		this.orderItemId = orderItemId;
+	public OrderItem(String menuItemId, int quantity) {
 		this.menuItemId = menuItemId;
 		this.quantity = quantity;
 	}
 
-	public String getOrderItemId() {
-		return orderItemId;
-	}
+	// public String getOrderItemId() {
+	// 	return orderItemId;
+	// }
 
 	public String getMenuItemId() {
 		return menuItemId;
@@ -209,24 +215,22 @@ class OrderItem {
 
 class Order {
 
-	String orderId;
-	String restuarantId;
-	String deliveryPartnerId;
-	String transactionId;
-	String userId;
+	private final String orderId;
 
-	OrderStatus orderStatus;
+	private final String restuarantId;
+	private final String userId;
 
-	List<OrderItem> orderItems;
+	private String partnerId;
 
-	public Order(String orderId, String restuarantId, String transactionId, String userId) {
+	private OrderStatus orderStatus;
+
+	private final List<OrderItem> orderItems = new ArrayList<>();
+
+	public Order(String orderId, String restuarantId, String userId) {
 		this.orderId = orderId;
 		this.restuarantId = restuarantId;
-		this.transactionId = transactionId;
-		this.deliveryPartnerId = "";
 		this.userId = userId;
 		this.orderStatus = OrderStatus.CREATED;
-		this.orderItems = new ArrayList<>();
 	}
 
 	public String getOrderId() {
@@ -237,31 +241,20 @@ class Order {
 		return restuarantId;
 	}
 
-	public String getDeliveryPartnerId() {
-		return deliveryPartnerId;
-	}
-
-	public String getTransactionId() {
-		return transactionId;
+	public String getPartnerId() {
+		return partnerId;
 	}
 
 	public String getUserId() {
 		return userId;
 	}
 
-	public List<OrderItem> getOrderItems() {
-		return orderItems;
-	}
-
 	public void addOrderItem(OrderItem orderItem) {
 		orderItems.add(orderItem);
 	}
 
-	public void setDeliveryPartner(DeliveryPartner deliveryPartner) {
-		if(deliveryPartner == null) {
-			return;
-		}
-		deliveryPartnerId = deliveryPartner.getDeliveryPartnerId();
+	public void assignPartner(String partnerId) {
+		this.partnerId = partnerId;
 	}
 
 	public void accept() {
@@ -321,66 +314,49 @@ class Order {
 
 class DeliveryAssignmentService {
 
-	private final String appName;
+	
 	private final Map<String, DeliveryPartner> deliveryPartners;
 
-	public DeliveryAssignmentService(String appName) {
-		this.appName = appName;
-		deliveryPartners = new HashMap<>();
+	public DeliveryAssignmentService(Map<String, DeliveryPartner> partners) {
+		this.deliveryPartners = partners;
 	}
 	
-	public void addDeliveryPartner(DeliveryPartner dp) {
-		deliveryPartners.put(dp.getDeliveryPartnerId(), dp);
-	}
 
 	public DeliveryPartner assign(Order order, Resturant r){
 		DeliveryPartner tobeAssigned = null;
-		int score = Integer.MAX_VALUE;
-		for(Map.Entry<String, DeliveryPartner> entry : deliveryPartners.entrySet()) {
-			DeliveryPartner dp = entry.getValue();
+		double minDistance = Double.MAX_VALUE;
+		for(DeliveryPartner dp : deliveryPartners.values()) {
 			if(!dp.isAvailable()) continue;
-			Location dpLocation = dp.getLocation();
-			Location rLocation = r.getLocation();
-			int currentScore = (int)Math.abs(
-									Math.abs(dpLocation.getLongitude() - rLocation.getLongitude())
-									+ Math.abs(dpLocation.getLatitude() - rLocation.getLongitude())
-								);
-			if(currentScore < score) {
+
+			double distance = dp.getLocation().distance(r.getLocation());
+			
+			if(distance < minDistance) {
 				tobeAssigned = dp;
-				score = currentScore;
+				minDistance = distance;
 			}
 		}
-		if(tobeAssigned == null) {
-			System.out.println("No DeliveryPartner available");
-			return null;
+		if(tobeAssigned != null) {
+			tobeAssigned.assign();
+			order.assignPartner(tobeAssigned.getPartnerId());
 		}
-		tobeAssigned.setLocation(r.getLocation());
-		tobeAssigned.setAvailability(false);
+
 		return tobeAssigned;
 	}
 
-	public void completeOrder(Order order, User user) {
-		DeliveryPartner dp = deliveryPartners.get(order.getDeliveryPartnerId());
-		dp.setLocation(user.getLocation());
-	}
+	
 
 
 }
 
 class OrderApp {
 
-	private String appName;
+	
 
-	private final Map<String, User> users;
-	private final Map<String, Resturant> resturants;
-	private final DeliveryAssignmentService service;
+	private final Map<String, User> users = new HashMap<>();
+	private final Map<String, Resturant> resturants = new HashMap<>();
+	private final Map<String, DeliveryPartner> partners = new HashMap<>();
+	private final DeliveryAssignmentService service = new DeliveryAssignmentService(partners);
 
-	public OrderApp(String appName) {
-		this.appName = appName;
-		this.users = new HashMap<>();
-		this.resturants = new HashMap<>();
-		this.service = new DeliveryAssignmentService(appName);
-	}
 
 	public void addUser(User user) {
 		if(users.get(user.getUserId()) != null) {
@@ -397,28 +373,28 @@ class OrderApp {
 		resturants.put(resturant.getRestuarantId(), resturant);
 	}
 	
-	public void addDeliveryPartner(DeliveryPartner dp) {
-		service.addDeliveryPartner(dp);
+	public void addDeliveryPartner(DeliveryPartner partner) {
+		partners.put(partner.getPartnerId(), partner);
 	}
 
-	public DeliveryPartner findDeliveryPartner(Order order) {
+	public void findDeliveryPartner(Order order) {
 		Resturant r = resturants.get(order.getRestuarantId());
 		if(r == null) {
 			throw new IllegalArgumentException("Unkown Resturant");
 		}
-		User u = users.get(order.getUserId());
-		if(u == null) {
-			throw new IllegalArgumentException("Unkown User");
-		}
-		return service.assign(order, r);
+		
+		service.assign(order, r);
 	}
 
 	public void completeOrder(Order order) {
+		DeliveryPartner partner = partners.get(order.getPartnerId());
+
 		User u = users.get(order.getUserId());
-		if(u == null) {
-			throw new IllegalArgumentException("Unkown User");
-		}
-		service.completeOrder(order, u);
+
+		order.deliver();
+		
+		partner.setLocation(u.getLocation());
+		partner.free();
 	}
 
 }
@@ -427,44 +403,35 @@ public class Main {
 
 	public static void main(String[] args) throws InterruptedException {
 		
+		OrderApp app = new OrderApp();
+
 		User u1 = new User("u1", "Sumeet", new Location(50, 60));
 
-		OrderApp app = new OrderApp("Swish");
-
-		app.addUser(u1);
-
-		MenuItem mi1 = new MenuItem("mi1", "ABS", 468);
-		MenuItem mi2 = new MenuItem("mi2", "SCD", 234);
-		MenuItem mi3 = new MenuItem("mi3", "HTR", 93);
-		MenuItem mi4 = new MenuItem("mi4", "DSN", 275);
-
-		Menu m1 = new Menu("m1");
-		m1.addItemToMenu(mi1); m1.addItemToMenu(mi2); m1.addItemToMenu(mi3);
+		DeliveryPartner partner1 = new DeliveryPartner("dp1", new Location(23, 43));
+		DeliveryPartner partner2 = new DeliveryPartner("dp2", new Location(45, 56));
 
 		Resturant r1 = new Resturant("r1", new Location(45, 56));
-
-
-		app.addResturant(r1);
-
-		DeliveryPartner partner1 = new DeliveryPartner("dp1", true, new Location(23, 43));
-
-		DeliveryPartner partner2 = new DeliveryPartner("dp2", true, new Location(45, 56));
 
 		app.addDeliveryPartner(partner1);
 		app.addDeliveryPartner(partner2);
 
-		OrderItem oi1 = new OrderItem("oi1", mi1.getMenuItemId(), 2);
+		app.addUser(u1);
 
-		Order o1 = new Order("o1", r1.getRestuarantId(), UUID.randomUUID().toString(), u1.getUserId());
-		DeliveryPartner dp1 = app.findDeliveryPartner(o1);
+		app.addResturant(r1);
+		
+
+		Order o1 = new Order("o1", "r1", "u1");
+		
+		o1.addOrderItem(new OrderItem("m1", 2));
+
+		
 		
 		try{
 			o1.accept();
 			o1.startPreparing();
 			o1.markReady();
-			o1.setDeliveryPartner(dp1);
+			app.findDeliveryPartner(o1);
 			o1.pickUp();
-			o1.deliver();
 			app.completeOrder(o1);
 		}catch(Exception e){
 			System.out.println("Action not allowed : " + e.getMessage());
