@@ -15,6 +15,12 @@ enum OrderStatus {
 
 }
 
+enum PartnerStatus  {
+	AVAILABLE,
+	ADDIGNED,
+	OFFLINE
+}
+
 class Location {
 	double longitude;
 	double latitude;
@@ -149,9 +155,9 @@ class DeliveryPartner {
 	private Location location;
 
 
-	public DeliveryPartner(String deliveryPartnerId, boolean available, Location location){
+	public DeliveryPartner(String deliveryPartnerId, boolean status, Location location){
 		this.deliveryPartnerId = deliveryPartnerId;
-		this.available = available;
+		this.available = status;
 		this.location = location;
 	}
 
@@ -308,7 +314,7 @@ class Order {
 
 		orderStatus = OrderStatus.DELIVERED;
 		System.out.println("Enjoy for Meal !!!");
-		
+
 	}
 
 }
@@ -353,6 +359,10 @@ class DeliveryAssignmentService {
 		return tobeAssigned;
 	}
 
+	public void completeOrder(Order order, User user) {
+		DeliveryPartner dp = deliveryPartners.get(order.getDeliveryPartnerId());
+		dp.setLocation(user.getLocation());
+	}
 
 
 }
@@ -394,15 +404,21 @@ class OrderApp {
 	public DeliveryPartner findDeliveryPartner(Order order) {
 		Resturant r = resturants.get(order.getRestuarantId());
 		if(r == null) {
-			System.out.println("Unkown Resturant !!");
-			return null;
+			throw new IllegalArgumentException("Unkown Resturant");
 		}
 		User u = users.get(order.getUserId());
 		if(u == null) {
-			System.out.println("Unkown User !!");
-			return null;
+			throw new IllegalArgumentException("Unkown User");
 		}
 		return service.assign(order, r);
+	}
+
+	public void completeOrder(Order order) {
+		User u = users.get(order.getUserId());
+		if(u == null) {
+			throw new IllegalArgumentException("Unkown User");
+		}
+		service.completeOrder(order, u);
 	}
 
 }
@@ -449,6 +465,7 @@ public class Main {
 			o1.setDeliveryPartner(dp1);
 			o1.pickUp();
 			o1.deliver();
+			app.completeOrder(o1);
 		}catch(Exception e){
 			System.out.println("Action not allowed : " + e.getMessage());
 		}
