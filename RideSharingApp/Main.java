@@ -7,8 +7,8 @@ enum RideRequestStatus {
 	REQUESTED,
 	ACCEPTED,
 	REJECTED,
-	INVALID,
-	TIMEOUT
+	TIMEOUT,
+	CANCELLED
 }
 
 enum DriverStatus {
@@ -18,7 +18,6 @@ enum DriverStatus {
 }
 
 enum RideStatus {
-	REQUESTED,
 	DRIVER_ASSIGNED,
 	STARTED,
 	COMPLETED,
@@ -71,63 +70,81 @@ class Driver {
 		return driverId;
 	} 
 
-	public Location getDriverLocation() {
+	public String getDriverName() {
+		return driverName;
+	}
+
+	public Location getLocation() {
 		return location;
 	}
 
-	public DriverStatus getDriverStatus() {
+	public DriverStatus getStatus() {
 		return status;
 	}
 
-	public void goOffline() {
-		status = DriverStatus.OFFLINE;
+	public boolean isAvailable() {
+		return status == DriverStatus.AVAILABLE;
 	}
 
-	public boolean incomingRequest(RideRequest rideRequest, double fare) {
-		double x = rideRequest.getRideSource().distance(location);
-		double y = rideRequest.getRideSource().distance(rideRequest.getRideDestination());
-
-		return x + y < 50 && fare > (x+y);
+	public void assignRide() {
+		status = DriverStatus.ON_A_RIDE;
 	}
 
-	public void setDriverLocation(Location location){
-		location = location;
+	public void completeRide() {
+		status = DriverStatus.AVAILABLE;
+	}
+
+	public void updateLocation(Location location){
+		this.location = location;
 	}
 }
 
 class RideRequest {
 
-	private final String rideRequestId;
+	private final String requestId;
+
 	private final String riderId;
+
 	private final Location source;
 	private final Location destination;
-	private final RideRequestStatus status;
 
-	public RideRequest(String rideRequestId, String riderId, Location source, Location destination) {
-		this.rideRequestId = rideRequestId;
+	private RideRequestStatus status;
+
+	public RideRequest(String requestId, String riderId, Location source, Location destination) {
+		this.requestId = requestId;
 		this.riderId = riderId;
 		this.source = source;
 		this.destination = destination;
+
 		this.status = RideRequestStatus.REQUESTED;
 	}
 
-	public String getRideRequestId() {
-		return rideRequestId;
+	public String getRequestId() {
+		return requestId;
 	}
 
 	public String getRiderId() {
 		return riderId;
 	}
 
-	public Location getRideSource() {
+	public Location getSource() {
 		return source;
 	}
 
-	public Location getRideDestination() {
+	public Location getDestination() {
 		return destination;
 	}
 
+	public void accept() {
+		status = RideRequestStatus.ACCEPTED;
+	}
+
+	public void cancel() {
+		System.out.println("Ride request : " + requestId + " has been cancelled.");
+		status = RideRequestStatus.CANCELLED;
+	}
 }
+
 
 
 class Rider {
@@ -153,88 +170,57 @@ class Rider {
 	
 }
 
-class RideRequestMatching {
 
-
-	public Map<String, Driver> findEligibleDrivers(Map<String, Driver> drivers, RideRequest rideRequest) {
-		Map<String, Driver> eligibleDrivers=  new HashMap<>();
-
-		for(Driver driver : drivers.values()) {
-			if(driver.getDriverStatus() == DriverStatus.OFFLINE) continue;
-
-			double currScore = driver.getDriverLocation().distance(rideRequest.getRideSource());
-			// System.out.println(currScore);
-			if(currScore < 30.0) {
-				eligibleDrivers.put(driver.getDriverId(), driver);
-			}
-		}
-		return eligibleDrivers;
-	}
-
-	public Driver notifyDrivers(Map<String, Driver> drivers, RideRequest rideRequest, double fare){
-
-		for(Driver driver : drivers.values()) {
-
-			if(driver.incomingRequest(rideRequest, fare)){
-				return driver;
-			}
-		}
-		return null;
-		
-	}
-
-	public Ride createRide(Driver driver, RideRequest rideRequest) {
-
-		return new Ride(UUID.randomUUID().toString(), 
-				rideRequest.getRiderId(), 
-				driver.getDriverId(), 
-				rideRequest.getRideSource(),
-				rideRequest.getRideDestination()
-			);
-	}
-
-}
 
 class Ride {
 
 	private final String rideId;
+
 	private final String riderId;
 	private final String driverId;
+
 	private final Location source;
 	private final Location destination;
+
+	private final double fare;
+
 	private RideStatus status;
 
-	public Ride(String rideId, String riderId, String driverId, Location source, Location destination) {
+	public Ride(String rideId, String riderId, String driverId, Location source, Location destination, double fare) {
 		this.rideId = rideId;
 		this.riderId = riderId;
 		this.driverId = driverId;
+
 		this.source = source;
 		this.destination = destination;
-		this.status = RideStatus.REQUESTED;
+
+		this.fare = fare;
+
+		this.status = RideStatus.DRIVER_ASSIGNED;
 	}
 
 	public String getRideId() {
 		return rideId;
 	}
 
-	public String getRideRiderId() {
+	public String getRiderId() {
 		return riderId;
 	}
 
-	public String getRideDriverId() {
+	public String getDriverId() {
 		return driverId;
 	}
 
-	public Location getRideSource() {
+	public Location getSource() {
 		return source;
 	}
 
-	public Location getRideDestination() {
+	public Location getDestination() {
 		return destination;
 	}
 
-	public void setRideStatus(RideStatus status) {
-		this.status = status;
+	public double getFare() {
+		return fare;
 	}
 
 	public void startRide() {
@@ -253,18 +239,24 @@ class Ride {
 		status = RideStatus.COMPLETED;
 		System.out.println("Ride completed !!");
 	}
+
+	public void cancelRide() {
+		if(status == RideStatus.COMPLETED){
+			throw new IllegalStateException("Ride is already completed , cannot be cancelled now");
+		}
+
+		status = RideStatus.CANCELLED;
+	}
 }
 
 interface FareStrategy {
-	double generateFare(RideRequest rideRequest);
+	double calculateFare(Location source, Location destination);
 }
 
 class StandardFareStrategy implements FareStrategy {
 
 	@Override
-	public double generateFare(RideRequest rideRequest) {
-		Location source = rideRequest.getRideSource();
-		Location destination = rideRequest.getRideDestination();
+	public double calculateFare(Location source, Location destination) {
 		return 5 * (source.distance(destination));
 	}
 }
@@ -277,41 +269,124 @@ class StandardFareStrategy implements FareStrategy {
 // 	}
 // }
 
+class RideMatchingService {
 
-class RideAssignmentService {
 
-	private final Map<String, Driver> drivers;
-	private final RideRequestMatching rideMatch = new RideRequestMatching();
-	private final FareStrategy fareStrategy;
+	public List<Driver> findEligibleDrivers(Collection<Driver> drivers, RideRequest request) {
+		List<Driver> eligibleDrivers =  new ArrayList<>();
 
-	public RideAssignmentService(Map<String, Driver> drivers) {
-		this.drivers = drivers;
-		this.fareStrategy = new StandardFareStrategy();
-	}
+		for(Driver driver : drivers) {
+			if(driver.isAvailable() 
+					&& driver.getLocation()
+							.distance(request.getSource()) <= 30
+						){
+				eligibleDrivers.add(driver);
+			}
 
-	public Ride assignRide(RideRequest rideRequest) {
-		Map<String, Driver> eligibleDrivers = rideMatch.findEligibleDrivers(drivers, rideRequest);
-		double fare = fareStrategy.generateFare(rideRequest);
-		Driver acceptedDriver = rideMatch.notifyDrivers(eligibleDrivers, rideRequest, fare);
-		if(acceptedDriver == null) {
-			System.out.println("No Driver has Accepted your request please try increasing the fare manually");
+			
 		}
-		Ride createdRide = rideMatch.createRide(acceptedDriver, rideRequest);
-
-		createdRide.setRideStatus(RideStatus.DRIVER_ASSIGNED);
-		return createdRide;
-
+		return eligibleDrivers;
 	}
+
+	public Driver notifyDrivers(List<Driver> drivers){
+
+		if(drivers.isEmpty()) return null;
+		
+		return drivers.get(0); // first accepting driver
+		
+	}
+
+
 }
 
+class RideManager {
+
+	private Map<String, Rider> riders;
+	private Map<String, Driver> drivers;
+
+	private final RideMatchingService matchingService;
+
+	private final FareStrategy fareStrategy;
+
+	public RideManager(Map<String, Driver> drivers, Map<String, Rider> riders, FareStrategy fareStrategy) {
+		this.drivers = drivers;
+		this.riders = riders;
+
+		this.fareStrategy = fareStrategy;
+
+		this.matchingService = new RideMatchingService();
+	}
+
+	public Ride requestRide(RideRequest rideRequest) {
+
+		List<Driver> eligibleDrivers = matchingService.findEligibleDrivers(drivers.values(), rideRequest);
+
+		Driver driver = matchingService.notifyDrivers(eligibleDrivers);
+
+		if(driver == null) {
+			System.out.println("No Driver available");
+			return null;
+		}
+
+		rideRequest.accept();
+
+		driver.assignRide();
+
+		double fare =  fareStrategy.calculateFare(rideRequest.getSource(), rideRequest.getDestination());
+
+		System.out.println("Ride request : " + rideRequest.getRequestId() + " has been Accepted by Driver : " + driver.getDriverName());
+
+		return new Ride(
+						UUID.randomUUID().toString(),
+						rideRequest.getRiderId(),
+						driver.getDriverId(),
+						rideRequest.getSource(),
+						rideRequest.getDestination(),
+						fare
+				);
+	}
+
+	public void startRide(Ride ride) {
+		ride.startRide();
+	}
+
+	public void completeRide(Ride ride) {
+		ride.endRide();
+
+		Driver driver = drivers.get(ride.getDriverId());
+		Rider rider = riders.get(ride.getRiderId());
+
+		driver.updateLocation(ride.getDestination());
+
+		driver.completeRide();
+
+	
+		System.out.printf("Ride completed, Total Fare : %.2f%n", ride.getFare());
+		System.out.println();
+	}
+
+	public void cancelRide(Ride ride) {
+		Driver driver = drivers.get(ride.getDriverId());
+
+		ride.cancelRide();
+		System.out.println("Ride : " + ride.getRideId() + " Cancelled.");
+
+		if(driver != null) {
+			driver.completeRide();
+			System.out.println("Driver : " + driver.getDriverId() + " is now " + driver.getStatus());
+		}
+	}
+
+
+}
 
 class RideSharingApp {
 
-	private Map<String, Rider> riders = new HashMap<>();
-	private Map<String, Driver> drivers = new HashMap<>();
-
-	private RideAssignmentService service  = new RideAssignmentService(drivers);
 	
+	private final Map<String, Driver> drivers = new HashMap<>();
+	private final Map<String, Rider> riders = new HashMap<>();
+
+	private final RideManager rideManager = new RideManager(drivers, riders, new StandardFareStrategy());
 
 	public void addRider(Rider rider) {
 		riders.put(rider.getRiderId(), rider);
@@ -321,31 +396,22 @@ class RideSharingApp {
 		drivers.put(driver.getDriverId(), driver);
 	}
 
-	public Ride requestRide(Rider rider, Location destination) {
-		RideRequest rq = new RideRequest(
-							UUID.randomUUID().toString(),
-							rider.getRiderId(), 
-							rider.getRiderLocation(), 
-							destination
-						);
-		return service.assignRide(rq);
+	public Ride requestRide(RideRequest rq) {
+		
+		return rideManager.requestRide(rq);
 	
 	}
 
 	public void startRide(Ride ride) {
-		Driver driver = drivers.get(ride.getRideDriverId());
-		if(driver == null) {
-			System.out.println("Invalid driver Id !!!");
-			return;
-		}
-		driver.setDriverLocation(ride.getRideSource());
-		ride.startRide();
+		rideManager.startRide(ride);
 	}
 
-	public void endRide(Ride ride) {
-		Driver driver = drivers.get(ride.getRideDriverId());
-		driver.setDriverLocation(ride.getRideDestination());
-		ride.endRide();
+	public void completeRide(Ride ride) {
+		rideManager.completeRide(ride);
+	}
+
+	public void cancelRide(Ride ride) {
+		rideManager.cancelRide(ride);
 	}
 
 }
@@ -356,28 +422,42 @@ public class Main {
 		
 		RideSharingApp app = new RideSharingApp();
 
-		Rider r1 = new Rider("r1", "AJSBKDC", new Location(24, 54));
+		Rider r1 = new Rider("r1", "Sumeet", new Location(10, 10));
 		app.addRider(r1);
 
-		Driver d1 = new Driver("d1", "DAKNL", new Location(98, 34));
-		Driver d2 = new Driver("d2", "AODCJ", new Location(28, 44));
+		Driver d1 = new Driver("d1", "DAKNL", new Location(3, 2));
+		Driver d2 = new Driver("d2", "AODCJ", new Location(14, 14));
 		app.addDriver(d1); app.addDriver(d2);
 
-		Ride ride1 = app.requestRide(r1, new Location(34, 64)); 
+		RideRequest request = new RideRequest("REQ1", "r1", new Location(15, 15), new Location(25, 25));
+
+		Ride ride1 = app.requestRide(request); 
 
 		try{
 			app.startRide(ride1);
-			app.endRide(ride1);
+			
 		}catch(Exception e) {
 			System.out.println("Action not allowed: " + e.getMessage());
 		}
 
-		Ride ride2 = app.requestRide(r1 , new Location(56, 76));
+		System.out.println();
+		RideRequest request_2 = new RideRequest("REQ2", "r1", new Location(15, 10), new Location(25, 25));
+
+		Ride ride2 = app.requestRide(request_2);
 		try{
-			app.endRide(ride2);
+			app.completeRide(ride2);
+			app.completeRide(ride1);
 		}catch (Exception e) {
 			System.out.println("Action not allowed : " + e.getMessage());
 		}
+		System.out.println();
+		app.cancelRide(ride2);
+
+		RideRequest request_3 = new RideRequest("REQ3", "r1", new Location(10, 10), new Location(25, 25));
+		System.out.println();
+		request_3.cancel();
+
+
 		
 
 	}
